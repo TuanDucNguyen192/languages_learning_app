@@ -19,16 +19,49 @@ from dotenv import load_dotenv, find_dotenv
 
 load_dotenv(find_dotenv(usecwd=True))
 
+# Ten chuan -> cac ten thay thế được chấp nhận (VD: bạn có thể dùng SUPABASE_KEY, AI_API_KEY...)
+_KEY_CANDIDATES: dict[str, tuple[str, ...]] = {
+    "SUPABASE_URL": ("SUPABASE_URL",),
+    "SUPABASE_SERVICE_KEY": (
+        "SUPABASE_SERVICE_KEY",
+        "SUPABASE_KEY",
+        "SUPABASE_ANON_KEY",
+        "SUPABASE_PUBLISHABLE_KEY",
+    ),
+    "DEEPSEEK_API_KEY": ("DEEPSEEK_API_KEY", "AI_API_KEY", "DEEPSEEK_KEY"),
+    "DEEPSEEK_BASE_URL": ("DEEPSEEK_BASE_URL", "AI_BASE_URL"),
+    "DEEPSEEK_MODEL": ("DEEPSEEK_MODEL", "AI_MODEL"),
+}
 
-def _secret(name: str, default: str = "") -> str:
+
+def _lookup(candidates: tuple[str, ...]) -> tuple[str, str]:
+    """Tim gia tri theo thu tu uu tien trong `candidates`: secrets trước, env sau.
+    Tra ve (value, alias_da_khop)."""
     try:
         import streamlit as st
 
-        if hasattr(st, "secrets") and name in st.secrets:
-            return str(st.secrets[name])
+        sk = st.secrets
+        for name in candidates:
+            try:
+                if name in sk:
+                    v = str(sk[name]).strip()
+                    if v:
+                        return v, name
+            except Exception:
+                pass
     except Exception:
         pass
-    return os.getenv(name, default)
+    for name in candidates:
+        v = os.getenv(name, "").strip()
+        if v:
+            return v, name
+    return "", ""
+
+
+def _secret(name: str, default: str = "") -> str:
+    candidates = _KEY_CANDIDATES.get(name, (name,))
+    v, _src = _lookup(candidates)
+    return v or default
 
 
 def _secrets_keys() -> set[str]:
@@ -42,42 +75,31 @@ def _secrets_keys() -> set[str]:
 
 
 def config_status() -> dict:
-    """Chan doan cau hinh: key nao co, lay tu dau. Gia tri chi xem dau/cuoi, khong hien day."""
+    """Chẩn đoán cấu hình: key nào có (kể cả tên thay thế), lấy từ đâu.
+    Giá trị chỉ xem đầu/cuối, không hiển thị đầy đủ."""
     secrets_keys = _secrets_keys()
 
-    def status(name: str) -> dict:
-        if name in secrets_keys:
-            v = str(_secret(name))
-            return {
-                "found": bool(v),
-                "source": "secrets",
-                "preview": (v[:6] + "…" + v[-4:]) if len(v) > 12 else "(quá ngắn)",
+    out: dict[str, Any] = {}
+    for canonical, candidates in _KEY_CANDIDATES.items():
+        v, alias = _lookup(candidates)
+        if not v:
+            out[canonical] = {
+                "found": False,
+                "source": "",
+                "preview": "",
+                "alias": None,
+                "placeholder": False,
             }
-        v = os.getenv(name, "")
-        if v:
-            return {
-                "found": True,
-                "source": ".env / biến môi trường",
-                "preview": (v[:6] + "…" + v[-4:]) if len(v) > 12 else "(quá ngắn)",
-            }
-        return {"found": False, "source": "", "preview": ""}
+            continue
 
-    out = {name: status(name) for name in (
-        "SUPABASE_URL",
-        "SUPABASE_SERVICE_KEY",
-        "SUPABASE_ANON_KEY",
-        "DEEPSEEK_API_KEY",
-        "DEEPSEEK_MODEL",
-    )}
-
-    # Canh bao gia tri van la mau placeholder
-    PLACEHOLDER_HINTS = ("xxxxx", "your-key", "your_key", "changeme", "sk-your")
-    for name, s in out.items():
-        if s["found"] and any(h in s["preview"].lower() for h in ("xxxx", "your-")):
-            s["placeholder"] = True
-        else:
-            v = str(_secret(name))
-            s["placeholder"] = any(h in v.lower() for h in PLACEHOLDER_HINTS)
+        placeholder = any(h in v.lower() for h in ("xxxx", "your-key", "your_key", "changeme", "sk-your"))
+        out[canonical] = {
+            "found": True,
+            "source": "secrets" if secrets_keys and alias in secrets_keys else "env",
+            "preview": (v[:6] + "…" + v[-4:]) if len(v) > 12 else "(quá ngắn)",
+            "alias": alias if alias != canonical else None,
+            "placeholder": placeholder,
+        }
 
     out["_secrets_keys"] = sorted(secrets_keys)
     return out
@@ -87,23 +109,26 @@ def config_status() -> dict:
 def get_client():
     from supabase import create_client
 
-    url = _secret("SUPABASE_URL").rstrip("/")
-    key = _secret("SUPABASE_SERVICE_KEY") or _secret("SUPABASE_ANON_KEY")
+    url, _ = _lookup(_KEY_CANDIDATES["SUPABASE_URL"])
+    key, _ = _lookup(_KEY_CANDIDATES["SUPABASE_SERVICE_KEY"])
     if not url or not key:
         raise RuntimeError("Chưa cấu hình Supabase (thiếu SUPABASE_URL hoặc key)")
     return create_client(url, key)
 
 
 def deepseek_api_key() -> str:
-    return _secret("DEEPSEEK_API_KEY", "").strip()
+    v, _ = _lookup(_KEY_CANDIDATES["DEEPSEEK_API_KEY"])
+    return v.strip()
 
 
 def deepseek_base_url() -> str:
-    return (_secret("DEEPSEEK_BASE_URL") or "https://api.deepseek.com").rstrip("/")
+    v, _ = _lookup(_KEY_CANDIDATES["DEEPSEEK_BASE_URL"])
+    return (v or "https://api.deepseek.com").rstrip("/")
 
 
 def deepseek_model() -> str:
-    return (_secret("DEEPSEEK_MODEL") or "deepseek-chat").strip()
+    v, _ = _lookup(_KEY_CANDIDATES["DEEPSEEK_MODEL"])
+    return (v or "deepseek-chat").strip()
 
 
 LANGS = ("en", "zh")

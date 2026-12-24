@@ -55,27 +55,26 @@ except Exception as e:
     status = database.config_status()
 
     st.markdown("### 1. Trạng thái các key")
-    for name in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL"):
+    for name in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL"):
         s = status[name]
         if not s["found"]:
             st.markdown(f"- ❌ `{name}` — **chưa có**", unsafe_allow_html=True)
         elif s.get("placeholder"):
             st.markdown(f"- ⚠️ `{name}` — **vẫn là giá trị mẫu**, cần thay bằng giá trị thật", unsafe_allow_html=True)
         else:
+            alias_note = f" (dùng tên thay thế `{s['alias']}`)" if s.get("alias") else ""
             st.markdown(
-                f"- ✅ `{name}` — đã có (nguồn: {s['source']}) `{s['preview']}`",
+                f"- ✅ `{name}` — đã có{alias_note} (nguồn: {s['source']}) `{s['preview']}`",
                 unsafe_allow_html=True,
             )
 
     seen = status.get("_secrets_keys") or []
     if seen:
         st.markdown(f"### 2. Streamlit secrets đang chứa: `{', '.join(seen)}`")
-        wrong = [k for k in seen if not k.startswith(("SUPABASE_", "DEEPSEEK_"))]
-        if wrong:
-            st.warning(
-                f"Các key `{', '.join(wrong)}` không đúng tên. Bên phải viết ĐÚNG CHỮ HOA và gạch dưới: "
-                "`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `DEEPSEEK_API_KEY`."
-            )
+        st.caption(
+            "Các tên sau đây đều được chấp nhận: `SUPABASE_KEY` = key Supabase; "
+            "`AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` = DeepSeek."
+        )
     else:
         st.markdown("### 2. Streamlit secrets: **TRỐNG**")
         st.warning(
@@ -93,11 +92,21 @@ except Exception as e:
 
 ```toml
 SUPABASE_URL = "https://xxxxx.supabase.co"
-SUPABASE_SERVICE_KEY = "eyJhbGciOi...service_role-key..."
-DEEPSEEK_API_KEY = "key cua ban"
-DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-DEEPSEEK_MODEL = "deepseek-chat"
+SUPABASE_KEY = "key-supabase-của-bạn"
+AI_API_KEY = "key-deepseek-của-bạn"
+AI_BASE_URL = "https://api-sf1.deploy.com/api/v1"
+AI_MODEL = "deepseek-ai/deepseek-v4.1-flash-1017"
 ```
+
+Các tên dưới đây đều được app chấp nhận (bộ nào cũng được, miễn đủ 4 nhóm):
+
+| Nhóm | Tên chuẩn | Tên thay thế được chấp nhận |
+|---|---|---|
+| URL Supabase | `SUPABASE_URL` | — |
+| Key Supabase | `SUPABASE_SERVICE_KEY` | `SUPABASE_KEY`, `SUPABASE_ANON_KEY` |
+| Key AI | `DEEPSEEK_API_KEY` | `AI_API_KEY` |
+| Địa chỉ AI | `DEEPSEEK_BASE_URL` | `AI_BASE_URL` |
+| Model AI | `DEEPSEEK_MODEL` | `AI_MODEL` |
 
 > ⚠️ Nếu bạn dùng **DeepSeek qua proxy** (key không bắt đầu bằng `sk-`) thì bắt buộc phải có dòng
 > `DEEPSEEK_BASE_URL = "https://proxy-cua-ban/v1"` — nếu thiếu, app sẽ gọi thẳng api.deepseek.com
