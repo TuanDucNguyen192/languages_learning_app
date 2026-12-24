@@ -46,14 +46,76 @@ st.markdown(
 try:
     import db as database
 
-    database.get_client()
     _conn = database.test_connection()
 except Exception as e:
     st.error(f"⚠️ Chưa kết nối được Supabase: {e}")
-    st.info(
-        "Kiểm tra `.env` (SUPABASE_URL, SUPABASE_SERVICE_KEY) hoặc Streamlit secrets. "
-        "Xem hướng dẫn trong README-streamlit.md."
+
+    # ---- Panel chan doan ----
+    st.subheader("Chẩn đoán cấu hình")
+    status = database.config_status()
+
+    st.markdown("### 1. Trạng thái các key")
+    for name in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY", "DEEPSEEK_API_KEY", "DEEPSEEK_MODEL"):
+        s = status[name]
+        if not s["found"]:
+            st.markdown(f"- ❌ `{name}` — **chưa có**", unsafe_allow_html=True)
+        elif s.get("placeholder"):
+            st.markdown(f"- ⚠️ `{name}` — **vẫn là giá trị mẫu**, cần thay bằng giá trị thật", unsafe_allow_html=True)
+        else:
+            st.markdown(
+                f"- ✅ `{name}` — đã có (nguồn: {s['source']}) `{s['preview']}`",
+                unsafe_allow_html=True,
+            )
+
+    seen = status.get("_secrets_keys") or []
+    if seen:
+        st.markdown(f"### 2. Streamlit secrets đang chứa: `{', '.join(seen)}`")
+        wrong = [k for k in seen if not k.startswith(("SUPABASE_", "DEEPSEEK_"))]
+        if wrong:
+            st.warning(
+                f"Các key `{', '.join(wrong)}` không đúng tên. Bên phải viết ĐÚNG CHỮ HOA và gạch dưới: "
+                "`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `DEEPSEEK_API_KEY`."
+            )
+    else:
+        st.markdown("### 2. Streamlit secrets: **TRỐNG**")
+        st.warning(
+            "App không thấy secrets nào. Nếu bạn đã dán rồi, hãy kiểm tra đã bấm **Save** chưa, "
+            "và dán vào đúng app (mỗi app có ô Secrets riêng)."
+        )
+
+    st.markdown("### 3. Cách sửa (2 phút)")
+    st.markdown(
+        """
+**A. Trên Streamlit Cloud (web):**
+
+1. Mở app → góc dưới phải bấm **⋯ Manage app** → **Settings** → **Secrets**
+2. Dán khối này rồi bấm **Save** (app tự reboot):
+
+```toml
+SUPABASE_URL = "https://xxxxx.supabase.co"
+SUPABASE_SERVICE_KEY = "eyJhbGciOi...service_role-key..."
+DEEPSEEK_API_KEY = "key cua ban"
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+DEEPSEEK_MODEL = "deepseek-chat"
+```
+
+> ⚠️ Nếu bạn dùng **DeepSeek qua proxy** (key không bắt đầu bằng `sk-`) thì bắt buộc phải có dòng
+> `DEEPSEEK_BASE_URL = "https://proxy-cua-ban/v1"` — nếu thiếu, app sẽ gọi thẳng api.deepseek.com
+> và báo lỗi 401. Xem đúng giá trị trong file `.env` local của bạn.
+>
+> ⚠️ Key Supabase bắt đầu `sb_publishable_...` **chỉ dùng được khi bảng chưa bật RLS** (như schema
+> hiện tại). Muốn an toàn hơn, lấy key `service_role` tại Project Settings → API → `service_role`.
+
+**B. Local:** điền vào file `.env` trong thư mục `streamlit-app` rồi chạy lại.
+
+**Lấy giá trị:** Supabase Dashboard → **Project Settings → API** → `Project URL` và key
+`service_role`. Lấy DeepSeek tại platform.deepseek.com/api_keys (bắt đầu bằng `sk-`).
+"""
     )
+
+    if st.button("🔄 Kiểm tra lại kết nối"):
+        st.cache_data.clear()
+        st.rerun()
     st.stop()
 
 pages = {

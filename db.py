@@ -31,6 +31,58 @@ def _secret(name: str, default: str = "") -> str:
     return os.getenv(name, default)
 
 
+def _secrets_keys() -> set[str]:
+    """Danh sach ten key co trong st.secrets (chi ten, khong lay gia tri)."""
+    try:
+        import streamlit as st
+
+        return {str(k) for k in st.secrets.keys()}
+    except Exception:
+        return set()
+
+
+def config_status() -> dict:
+    """Chan doan cau hinh: key nao co, lay tu dau. Gia tri chi xem dau/cuoi, khong hien day."""
+    secrets_keys = _secrets_keys()
+
+    def status(name: str) -> dict:
+        if name in secrets_keys:
+            v = str(_secret(name))
+            return {
+                "found": bool(v),
+                "source": "secrets",
+                "preview": (v[:6] + "…" + v[-4:]) if len(v) > 12 else "(quá ngắn)",
+            }
+        v = os.getenv(name, "")
+        if v:
+            return {
+                "found": True,
+                "source": ".env / biến môi trường",
+                "preview": (v[:6] + "…" + v[-4:]) if len(v) > 12 else "(quá ngắn)",
+            }
+        return {"found": False, "source": "", "preview": ""}
+
+    out = {name: status(name) for name in (
+        "SUPABASE_URL",
+        "SUPABASE_SERVICE_KEY",
+        "SUPABASE_ANON_KEY",
+        "DEEPSEEK_API_KEY",
+        "DEEPSEEK_MODEL",
+    )}
+
+    # Canh bao gia tri van la mau placeholder
+    PLACEHOLDER_HINTS = ("xxxxx", "your-key", "your_key", "changeme", "sk-your")
+    for name, s in out.items():
+        if s["found"] and any(h in s["preview"].lower() for h in ("xxxx", "your-")):
+            s["placeholder"] = True
+        else:
+            v = str(_secret(name))
+            s["placeholder"] = any(h in v.lower() for h in PLACEHOLDER_HINTS)
+
+    out["_secrets_keys"] = sorted(secrets_keys)
+    return out
+
+
 @lru_cache(maxsize=1)
 def get_client():
     from supabase import create_client
@@ -38,10 +90,7 @@ def get_client():
     url = _secret("SUPABASE_URL").rstrip("/")
     key = _secret("SUPABASE_SERVICE_KEY") or _secret("SUPABASE_ANON_KEY")
     if not url or not key:
-        raise RuntimeError(
-            "Chưa cấu hình Supabase. Đặt SUPABASE_URL + SUPABASE_SERVICE_KEY trong .env "
-            "hoặc Streamlit secrets."
-        )
+        raise RuntimeError("Chưa cấu hình Supabase (thiếu SUPABASE_URL hoặc key)")
     return create_client(url, key)
 
 
