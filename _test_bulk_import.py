@@ -54,8 +54,11 @@ cards = database.get_client().table("srs_cards").select("id,word_id").in_(
 print(f"6. Thẻ SRS cho từ mới: {len(cards)} (kỳ vọng 2)")
 assert len(cards) == 2
 
-# 6b. Test tiếng Trung: nhập chữ Hán + pinyin
-dz = database.create_deck(topic_id, "Test Deck ZH", "HSK2")
+# 6b. Test tiếng Trung: tạo riêng CHỦ ĐỀ ZH (lang kế thừa từ chủ đề)
+tz = database.create_topic("zh", "Test ZH Import", "Test ZH Import", "🧪", "#888888", "")
+import atexit
+atexit.register(lambda: database.delete_topic(tz["id"]))  # dọn kể cả test fail
+dz = database.create_deck(tz["id"], "Test Deck ZH", "HSK2")
 ins_z, skip_z = database.bulk_create_words(dz["id"], [
     {"term": "学习", "pinyin": "xué xí", "pos": "v", "meaning_vi": "học tập", "level": "HSK1"},
     {"term": "努力", "pinyin": "nǔ lì", "pos": "adj", "meaning_vi": "nỗ lực", "level": "HSK3"},
@@ -65,6 +68,7 @@ print(f"6b. ZH: thêm {ins_z} từ, đọc lại {len(zw)} từ")
 for w in zw:
     print(f"   - {w['term']} | {w.get('pinyin')} | {w.get('meaning_vi')} | lang={w.get('lang')}")
 assert ins_z == 2
+assert len(zw) == 2, f"kỳ vọng 2 từ ZH, nhận {len(zw)}"
 assert all(w["lang"] == "zh" for w in zw)
 assert next(w for w in zw if w["term"] == "学习")["pinyin"] == "xué xí"
 

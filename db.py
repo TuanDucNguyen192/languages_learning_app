@@ -391,26 +391,31 @@ def get_queue(lang: str, deck_id: int | None = None, topic_id: int | None = None
     if topic_id:
         q = q.eq("words.decks.topic_id", topic_id)
 
-    if mode == "new":
-        q = q.eq("state", "new")
-    elif mode == "all":
-        pass  # lay moi
-    else:  # mixed / due: chi den han
-        q = q.or_(f"due_at.lte.{now},state.eq.new")
-
-    res = q.limit(limit * 2).execute()
+    # Lay du roi loc/xeo phia client — tranh filter or_() voi timestamp chua "+00:00"
+    # (PostgREST bi vo hieu hoa dau + trong query string)
+    res = q.limit(500).execute()
     rows = [dict(r) for r in res.data or []]
+    now = datetime.now(timezone.utc).isoformat()
 
-    def sort_key(c):
-        w = c["words"]
-        return (0 if c["state"] == "new" else 1, c["due_at"], w["id"])
+    def is_due(c: dict) -> bool:
+        return c["state"] != "new" and (c.get("due_at") or "") <= now
 
-    rows.sort(key=sort_key)
-    # Uu tien the den han truoc the moi
-    due = [c for c in rows if c["state"] != "new"]
-    fresh = [c for c in rows if c["state"] == "new"]
-    ordered = sorted(due, key=lambda c: c["due_at"]) + fresh
-    return ordered[:limit]
+    if mode == "new":
+        rows = [r for r in rows if r["state"] == "new"]
+        rows.sort(key=lambda c: c.get("due_at") or "")
+    elif mode == "due":
+        rows = sorted([r for r in rows if is_due(r)], key=lambda c: c.get("due_at") or "")
+    elif mode == "all":
+        due = sorted([r for r in rows if is_due(r)], key=lambda c: c.get("due_at") or "")
+        fresh = [r for r in rows if r["state"] == "new"]
+        other = [r for r in rows if r["state"] not in ("new",) and not is_due(r)]
+        rows = due + fresh + other
+    else:  # mixed: den han truoc, the moi sau
+        due = sorted([r for r in rows if is_due(r)], key=lambda c: c.get("due_at") or "")
+        fresh = [r for r in rows if r["state"] == "new"]
+        rows = due + fresh
+
+    return rows[:limit]
 
 
 def review_card(card_id: int, grade: int, mode: str = "flashcard") -> dict:
@@ -577,7 +582,13 @@ def save_exam_attempt(attempt: dict) -> int:
 
 def save_dictation_log(word_id: int, mode: str, typed: str, correct: bool, score: int):
     get_client().table("dictation_logs").insert(
-        {"word_id": word_id, "mode": mode, "typed": typed[:2000], "correct": correct, "score": score}
+        {
+            "word_id": word_id,
+            "mode": mode,
+            "typed": (typed or "")[:2000],
+            "correct": 1 if correct else 0,  # cột là INTEGER, không nhận bool
+            "score": int(score or 0),
+        }
     ).execute()
 
 

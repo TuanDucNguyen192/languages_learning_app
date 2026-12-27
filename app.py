@@ -132,6 +132,7 @@ pages = {
     "📚 Kho từ vựng": "pages/2_📚_Vocabulary.py",
     "🎯 Học thẻ": "pages/3_🎯_Study.py",
     "🎧 Nghe – viết": "pages/4_🎧_Dictation.py",
+    "🎵 Luyện nghe": "pages/4_🎧_Listening.py",
     "✍️ Luyện viết": "pages/5_✍️_Writing.py",
     "🎓 Thi thử VSTEP": "pages/6_🎓_Exam.py",
     "🗂️ Nội dung AI": "pages/7_🗂️_Saved.py",

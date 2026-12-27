@@ -1,3 +1,5 @@
+import re
+
 import streamlit as st
 
 import db as database
@@ -8,29 +10,29 @@ speech_lang = "en-US" if lang == "en" else "zh-CN"
 st.title(f"Nghe – viết {'🇬🇧' if lang == 'en' else '🇨🇳'}")
 st.caption("Nghe phát âm rồi viết lại. Đúng → hiện ví dụ; sai → so sánh từng từ.")
 
-if "dict_items" not in st.session_state or st.session_state.get("dict_lang") != lang:
-    st.session_state.dict_items = None
-    st.session_state.dict_idx = 0
-    st.session_state.dict_lang = lang
+st.session_state.setdefault("dict_items", None)
+st.session_state.setdefault("dict_idx", 0)
+st.session_state.setdefault("dict_last_id", None)
 
-c1, c2, c3, c4 = st.columns(4)
-dmode = c1.selectbox("Chế độ", {"mixed": "Trộn", "word": "Chỉ từ", "sentence": "Chỉ câu"})
+MODE_OPTS = {"mixed": "Trộn (từ + câu)", "word": "Chỉ từ", "sentence": "Chỉ câu"}
+
+c1, c2, c3 = st.columns(3)
+dmode = c1.selectbox("Chế độ", list(MODE_OPTS.keys()), format_func=MODE_OPTS.get)
 speed = c2.slider("Tốc độ đọc", 0.5, 1.2, 0.8 if lang == "zh" else 0.9, 0.05)
-if c4.button("▶️ Bắt đầu / bài mới", type="primary"):
+if c3.button("▶️ Bắt đầu / bài mới", type="primary", use_container_width=True):
     try:
-        st.session_state.dict_items = database.get_queue(
-            lang, mode=dmode, direction="en_vi", limit=10
-        )
-        # Bo nhung tu khong co cau vi du khi che do cau
+        items = database.get_queue(lang, mode=dmode, direction="en_vi", limit=10)
         if dmode == "sentence":
-            st.session_state.dict_items = [x for x in st.session_state.dict_items if x["words"].get("example_en")]
+            items = [x for x in items if (x.get("words") or {}).get("example_en")]
+        st.session_state.dict_items = items
         st.session_state.dict_idx = 0
+        st.session_state.dict_last_id = None
     except Exception as e:
-        st.error(str(e))
+        st.error(f"Lỗi tải bài: {e}")
 
 items = st.session_state.dict_items
 if not items:
-    st.info("Chọn phạm vi rồi bấm **Bắt đầu**.")
+    st.info("Chọn chế độ rồi bấm **▶️ Bắt đầu**.")
     st.stop()
 
 if st.session_state.dict_idx >= len(items):
@@ -39,27 +41,26 @@ if st.session_state.dict_idx >= len(items):
     st.stop()
 
 card = items[st.session_state.dict_idx]
-w = card["words"]
-is_sentence = card["mode"] == "sentence" and w.get("example_en")
-target = w["example_en"] if is_sentence else w["term"]
+w = card.get("words") or {}
+is_sentence = card.get("mode") == "sentence" and w.get("example_en")
+target = w["example_en"] if is_sentence else w.get("term", "")
+
+st.markdown(f"**{st.session_state.dict_idx + 1}/{len(items)}** · {'Câu' if is_sentence else 'Từ'}")
+if w.get("meaning_vi"):
+    st.caption(f"Nghĩa gợi ý: {w['meaning_vi']}")
+if w.get("pos"):
+    st.caption(w["pos"])
 
 
 def compare(typed: str, target: str, lang: str):
     is_zh = lang == "zh"
     if is_zh:
-        import re
-
         norm = lambda s: [c for c in re.sub(r"[，。？！、；：\s.,!?;:'\"]", "", s or "")]
         a, b = norm(typed), norm(target)
     else:
-        import re
-
-        norm = lambda s: [
-            x for x in re.sub(r"[^\w\s'-]", " ", (s or "").lower()).split() if x
-        ]
+        norm = lambda s: [x for x in re.sub(r"[^\w\s'-]", " ", (s or "").lower()).split() if x]
         a, b = norm(typed), norm(target)
 
-    # LCS
     n, m = len(a), len(b)
     dp = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
@@ -91,49 +92,50 @@ def compare(typed: str, target: str, lang: str):
     return tokens, score
 
 
-st.markdown(f"**{st.session_state.dict_idx + 1}/{len(items)}** · {'Câu' if is_sentence else 'Từ'}")
-if w.get("meaning_vi"):
-    st.caption(f"Nghĩa gợi ý: {w['meaning_vi']}")
-if w.get("pos"):
-    st.caption(w["pos"])
+# ---- TTS: tự phát khi sang câu mới; nút Nghe lại dùng cờ speak-once ----
+if st.session_state.dict_last_id != card["id"]:
+    tts_html(target, lang=speech_lang, rate=speed, autoplay=True, height=1)
+    st.session_state.dict_last_id = card["id"]
 
-tts_html(target, lang=speech_lang, rate=speed, autoplay=True, height=1)
+if st.button("🔊 Nghe lại", key="dict_replay"):
+    st.session_state["dict_speak_once"] = target
 
+# ---- Nhập & kiểm tra ----
 typed = st.text_input(
     "Viết lại những gì bạn nghe được",
-    value="",
     key=f"inp_{st.session_state.dict_idx}",
     placeholder="…" if lang != "zh" else "在这里写…",
 )
 
 c1, c2 = st.columns(2)
-check = c1.button("✅ Kiểm tra", type="primary", use_container_width=True)
-give_up = c2.button("👁 Xem đáp án", use_container_width=True)
+check = c1.button("✅ Kiểm tra", type="primary", use_container_width=True, key=f"chk_{st.session_state.dict_idx}")
+give_up = c2.button("👁 Xem đáp án", use_container_width=True, key=f"give_{st.session_state.dict_idx}")
 
 if give_up:
     st.markdown(f"**Đáp án:** {target}")
     st.markdown(f"**Nghĩa:** {w.get('meaning_vi') or '—'}")
     if w.get("pinyin"):
         st.markdown(f"<span class='pinyin'>{w['pinyin']}</span>", unsafe_allow_html=True)
-    if st.button("Tiếp theo →"):
+    if st.button("Tiếp theo →", key=f"next_give_{st.session_state.dict_idx}"):
         st.session_state.dict_idx += 1
         st.rerun()
 
-if check and typed.strip():
+if check and (typed or "").strip():
     tokens, score = compare(typed, target, lang)
+    try:
+        database.save_dictation_log(w["id"], card.get("mode", "word"), typed, score >= 90, score)
+    except Exception:
+        pass
+
     if score >= 90:
         st.success(f"✅ Chính xác! ({score}%)")
         st.markdown(f"**Đáp án:** {target}")
-        if w.get("example_en"):
+        if w.get("example_en") and not is_sentence:
             st.info(f"📖 Ví dụ: {w['example_en']}")
             if w.get("example_vi"):
                 st.caption(w["example_vi"])
         if w.get("collocation"):
             st.caption(f"🔗 Cụm từ: {w['collocation']}")
-        try:
-            database.save_dictation_log(w["id"], card["mode"], typed, True, score)
-        except Exception:
-            pass
     else:
         st.error(f"❌ Chưa đúng ({score}%)")
         st.markdown(f"**Bạn viết:** {typed}")
@@ -144,11 +146,11 @@ if check and typed.strip():
             for s, t in tokens
         )
         st.markdown(html_tokens, unsafe_allow_html=True)
-        try:
-            database.save_dictation_log(w["id"], card["mode"], typed, False, score)
-        except Exception:
-            pass
 
-    if st.button("Tiếp theo →", type="primary"):
+    if st.button("Tiếp theo →", type="primary", key=f"next_{st.session_state.dict_idx}"):
         st.session_state.dict_idx += 1
         st.rerun()
+
+# Phát lại 1 lần nếu có cờ (đặt ở cuối để component render sau khi UI vẽ xong)
+if st.session_state.pop("dict_speak_once", None):
+    tts_html(target, lang=speech_lang, rate=max(0.45, speed - 0.2), autoplay=True, height=1)
