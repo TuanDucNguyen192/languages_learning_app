@@ -200,6 +200,31 @@ create table if not exists settings (
 );
 
 -- ============================================================
+--  QUYEN TRUY CAP
+--  Supabase binh thuong tu cap quyen cho anon/authenticated khi tao bang,
+--  nhung mot so project thieu co che nay -> grant thu cong cho chac.
+--  App ca nhan dung publishable/anon key nen can quyen day du (doc + CRUD).
+-- ============================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT ALL ON TABLES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT ALL ON SEQUENCES TO anon, authenticated;
+
+-- Tắt RLS cho toàn bộ bảng public (app cá nhân — nếu không, mọi thao tác ghi bị chặn)
+DO $$
+DECLARE r RECORD;
+BEGIN
+  FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public')
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I DISABLE ROW LEVEL SECURITY', r.tablename);
+  END LOOP;
+END $$;
+
+-- ============================================================
 --  Storage bucket cho file audio (bo comment de tao tu dong):
 --  insert into storage.buckets (id, name, public)
 --  values ('audio', 'audio', true)

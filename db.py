@@ -291,6 +291,58 @@ def create_word(deck_id: int, data: dict) -> dict:
     return word
 
 
+def bulk_create_words(deck_id: int, items: list[dict]) -> tuple[int, int]:
+    """Nhập hàng loạt từ vào 1 phần học.
+    Trả về (số từ đã thêm, số từ bỏ qua do trùng)."""
+    sb = get_client()
+    deck = sb.table("decks").select("id, topics!inner(lang)").eq("id", deck_id).limit(1).execute()
+    if not deck.data:
+        raise RuntimeError("Không tìm thấy phần học")
+    lang = deck.data[0]["topics"]["lang"]
+
+    # Danh sách từ đã có trong phần này (để bỏ qua trùng)
+    existing_rows = sb.table("words").select("term").eq("deck_id", deck_id).execute().data or []
+    existing = {w["term"].strip().lower() for w in existing_rows}
+
+    rows = []
+    skipped = 0
+    for it in items:
+        term = (it.get("term") or "").strip()
+        if not term or term.lower() in existing:
+            skipped += 1
+            continue
+        row = {"deck_id": deck_id, "lang": lang}
+        for f in WORD_FIELDS:
+            v = it.get(f)
+            v = (v or "").strip() if isinstance(v, str) else v
+            row[f] = v or None
+        rows.append(row)
+        existing.add(term.lower())
+
+    if not rows:
+        return 0, skipped
+
+    # Chèn theo lô 200 dòng
+    inserted = []
+    for i in range(0, len(rows), 200):
+        chunk = rows[i : i + 200]
+        res = sb.table("words").insert(chunk).execute()
+        inserted.extend(res.data or [])
+
+    # Tạo thẻ SRS cho các từ mới (theo lô)
+    word_ids = [w["id"] for w in inserted]
+    if word_ids:
+        have = {
+            c["word_id"]
+            for c in sb.table("srs_cards").select("word_id").in_("word_id", word_ids).execute().data or []
+        }
+        missing = [{"word_id": wid} for wid in word_ids if wid not in have]
+        for i in range(0, len(missing), 200):
+            sb.table("srs_cards").insert(missing[i : i + 200]).execute()
+
+    return len(inserted), skipped
+
+
 def update_word(word_id: int, data: dict) -> dict:
     sb = get_client()
     row = {}
