@@ -1,4 +1,9 @@
-"""Tiện ích UI dùng chung: chuyển ngôn ngữ trên từng trang."""
+"""Tiện ích UI dùng chung: hiển thị ngôn ngữ hiện tại trên từng trang.
+
+QUAN TRỌNG: chỉ SIDEBAR (app.py) chứa widget đổi ngôn ngữ. Nếu thêm radio đổi
+ngôn ngữ trên trang, hai widget sẽ ghi đè lẫn nhau trong `current_lang` và
+ngôn ngữ sẽ tự nhảy về tiếng Anh (đã gặp thật).
+"""
 import streamlit as st
 
 LANG_OPTS = {"en": "🇬🇧 Tiếng Anh", "zh": "🇨🇳 Tiếng Trung"}
@@ -9,22 +14,15 @@ def current_lang() -> str:
 
 
 def lang_switch():
-    """Nút chuyển EN/ZH trên trang. Key widget riêng ('page_lang'),
-    không đụng vào key của widget khác → tránh StreamlitWidgetAlreadyInstantiatedError."""
+    """Hiển thị ngôn ngữ đang học (KHÔNG phải widget — đổi ngôn ngữ ở sidebar).
+    Trả về mã ngôn ngữ hiện tại ('en' | 'zh')."""
     cur = current_lang()
-    # Gán giá trị cho widget TRƯỚC khi widget được tạo (quy tắc Streamlit)
-    st.session_state["page_lang"] = cur
-    choice = st.radio(
-        "Ngôn ngữ trang",
-        list(LANG_OPTS.keys()),
-        format_func=LANG_OPTS.get,
-        horizontal=True,
-        label_visibility="collapsed",
-        key="page_lang",
+    other = LANG_OPTS["zh"] if cur == "en" else LANG_OPTS["en"]
+    st.markdown(
+        f"🌐 Đang học: <b>{LANG_OPTS[cur]}</b> "
+        f"<span class='muted'>(đổi ngôn ngữ ở sidebar ←)</span>",
+        unsafe_allow_html=True,
     )
-    if choice != cur:
-        st.session_state["current_lang"] = choice
-        st.rerun()
     return cur
 
 

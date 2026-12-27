@@ -142,8 +142,7 @@ pages = {
 pg = st.navigation([st.Page(p, title=k) for k, p in pages.items()])
 with st.sidebar:
     st.markdown("### 🌏 Ngôn ngữ học")
-    # Radio sidebar có key riêng ('sidebar_lang') — không xung đột với nút trên trang
-    st.session_state["sidebar_lang"] = st.session_state.get("current_lang", "en")
+    # Widget DUY NHẦT điều khiển current_lang (các trang chỉ hiển thị, không ghi)
     _lang = st.radio(
         "Ngôn ngữ",
         options=["en", "zh"],
