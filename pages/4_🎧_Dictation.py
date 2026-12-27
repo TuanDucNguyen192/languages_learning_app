@@ -4,8 +4,9 @@ import streamlit as st
 
 import db as database
 from speech import tts_html
+from ui import lang_switch
 
-lang = st.session_state.get("current_lang", "en")
+lang = lang_switch()
 speech_lang = "en-US" if lang == "en" else "zh-CN"
 st.title(f"Nghe – viết {'🇬🇧' if lang == 'en' else '🇨🇳'}")
 st.caption("Nghe phát âm rồi viết lại. Đúng → hiện ví dụ; sai → so sánh từng từ.")
@@ -14,25 +15,57 @@ st.session_state.setdefault("dict_items", None)
 st.session_state.setdefault("dict_idx", 0)
 st.session_state.setdefault("dict_last_id", None)
 
+# ---- Chọn kho từ vựng (chủ đề / phần học) ----
+topics = database.list_topics(lang)
+topic_opts = {"Tất cả chủ đề": None}
+for t in topics:
+    topic_opts[f"{t.get('icon','📘')} {t['name_vi']}"] = t["id"]
+
+decks = database.list_decks(lang)
+deck_opts = {"Tất cả các phần": None}
+for d in decks:
+    deck_opts[f"{d['title']} ({d['word_count']} từ)"] = d["id"]
+
+c_t, c_d = st.columns(2)
+sel_topic = c_t.selectbox("Chủ đề", list(topic_opts.keys()), key="dict_topic")
+sel_deck = c_d.selectbox("Phần học", list(deck_opts.keys()), key="dict_deck")
+sel_topic_id = topic_opts[sel_topic]
+sel_deck_id = deck_opts[sel_deck]
+
 MODE_OPTS = {"mixed": "Trộn (từ + câu)", "word": "Chỉ từ", "sentence": "Chỉ câu"}
 
 c1, c2, c3 = st.columns(3)
-dmode = c1.selectbox("Chế độ", list(MODE_OPTS.keys()), format_func=MODE_OPTS.get)
-speed = c2.slider("Tốc độ đọc", 0.5, 1.2, 0.8 if lang == "zh" else 0.9, 0.05)
-if c3.button("▶️ Bắt đầu / bài mới", type="primary", use_container_width=True):
+dmode = c1.selectbox("Chế độ", list(MODE_OPTS.keys()), format_func=MODE_OPTS.get, key="dict_mode")
+speed = c2.slider("Tốc độ đọc", 0.5, 1.2, 0.8 if lang == "zh" else 0.9, 0.05, key="dict_speed")
+if c3.button("▶️ Bắt đầu / bài mới", type="primary", use_container_width=True, key="dict_start"):
     try:
-        items = database.get_queue(lang, mode=dmode, direction="en_vi", limit=10)
+        items = database.get_queue(
+            lang,
+            deck_id=sel_deck_id,
+            topic_id=sel_topic_id,
+            mode=dmode,
+            direction="en_vi",
+            limit=10,
+        )
         if dmode == "sentence":
             items = [x for x in items if (x.get("words") or {}).get("example_en")]
         st.session_state.dict_items = items
         st.session_state.dict_idx = 0
         st.session_state.dict_last_id = None
+        st.session_state["dict_scope"] = sel_deck
+        if not items:
+            st.warning("Không có thẻ nào trong phạm vi này. Thử chọn phạm vi rộng hơn.")
     except Exception as e:
         st.error(f"Lỗi tải bài: {e}")
 
+# Đổi phạm vi / chế độ → bỏ phiên cũ
+if st.session_state.get("dict_scope") not in (None, sel_deck):
+    st.session_state.dict_items = None
+    st.session_state.dict_scope = sel_deck
+
 items = st.session_state.dict_items
 if not items:
-    st.info("Chọn chế độ rồi bấm **▶️ Bắt đầu**.")
+    st.info("Chọn phạm vi rồi bấm **▶️ Bắt đầu**.")
     st.stop()
 
 if st.session_state.dict_idx >= len(items):

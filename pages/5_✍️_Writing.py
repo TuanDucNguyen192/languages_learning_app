@@ -2,8 +2,9 @@ import streamlit as st
 
 import ai
 import db as database
+from ui import lang_switch
 
-lang = st.session_state.get("current_lang", "en")
+lang = lang_switch()
 st.title(f"Luyện viết {'🇬🇧' if lang == 'en' else '🇨🇳'}")
 st.caption("AI ra đề từ kho từ vựng của bạn, chấm theo rubric và sửa từng lỗi.")
 

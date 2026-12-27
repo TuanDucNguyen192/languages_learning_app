@@ -142,13 +142,18 @@ pages = {
 pg = st.navigation([st.Page(p, title=k) for k, p in pages.items()])
 with st.sidebar:
     st.markdown("### 🌏 Ngôn ngữ học")
+    # Radio sidebar có key riêng ('sidebar_lang') — không xung đột với nút trên trang
+    st.session_state["sidebar_lang"] = st.session_state.get("current_lang", "en")
     _lang = st.radio(
         "Ngôn ngữ",
         options=["en", "zh"],
         format_func=lambda c: "🇬🇧 Tiếng Anh" if c == "en" else "🇨🇳 Tiếng Trung",
         label_visibility="collapsed",
-        key="current_lang",
+        key="sidebar_lang",
     )
+    if _lang != st.session_state.get("current_lang", "en"):
+        st.session_state["current_lang"] = _lang
+        st.rerun()
     st.markdown("---")
     st.caption("Language Tutor · Streamlit + Supabase")
 pg.run()

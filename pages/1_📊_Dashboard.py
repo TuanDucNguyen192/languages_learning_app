@@ -1,8 +1,9 @@
 import streamlit as st
 
 import db as database
+from ui import lang_switch
 
-lang = st.session_state.get("current_lang", "en")
+lang = lang_switch()
 LANG_LABEL = "🇬🇧 Tiếng Anh" if lang == "en" else "🇨🇳 Tiếng Trung"
 
 st.title("Tổng quan")

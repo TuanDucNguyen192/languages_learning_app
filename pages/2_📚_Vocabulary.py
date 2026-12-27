@@ -6,8 +6,9 @@ import unicodedata
 import streamlit as st
 
 import db as database
+from ui import lang_switch
 
-lang = st.session_state.get("current_lang", "en")
+lang = lang_switch()
 st.title(f"Kho từ vựng {'🇬🇧' if lang == 'en' else '🇨🇳'}")
 
 try:

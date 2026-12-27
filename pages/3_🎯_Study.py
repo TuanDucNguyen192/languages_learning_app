@@ -2,8 +2,9 @@ import streamlit as st
 
 import db as database
 from speech import tts_html
+from ui import lang_switch
 
-lang = st.session_state.get("current_lang", "en")
+lang = lang_switch()
 speech_lang = "en-US" if lang == "en" else "zh-CN"
 st.title(f"Học thẻ {'🇬🇧' if lang == 'en' else '🇨🇳'}")
 
@@ -39,12 +40,24 @@ if c3.button("↻ Tải thẻ", type="primary", use_container_width=True):
         st.session_state.study_flipped = False
         st.session_state.study_done = 0
         st.session_state.study_last_card = None
+        if not st.session_state.study_queue:
+            st.session_state.study_loaded_empty = True
     except Exception as e:
         st.error(f"Lỗi tải thẻ: {e}")
 
 queue = st.session_state.study_queue
 if not queue:
-    st.info("Bấm **↻ Tải thẻ** để bắt đầu phiên học.")
+    if st.session_state.get("study_loaded_empty"):
+        st.warning(
+            "📭 **Không có thẻ nào trong phạm vi này.**\n\n"
+            "Có 2 cách để có từ vựng:\n"
+            "1. **Kho từ vựng → 📥 Nhập từ vựng** (dán CSV hoặc nhập từng từ)\n"
+            "2. Chạy migration chuyển dữ liệu từ bản local:\n"
+            "   `.venv\\Scripts\\python.exe migrate_sqlite_to_supabase.py`"
+        )
+        st.session_state.study_loaded_empty = False
+    else:
+        st.info("Bấm **↻ Tải thẻ** để bắt đầu phiên học.")
     st.stop()
 
 if st.session_state.study_idx >= len(queue):

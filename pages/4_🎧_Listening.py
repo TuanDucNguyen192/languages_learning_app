@@ -3,8 +3,9 @@ import streamlit as st
 import ai
 import db as database
 from speech import tts_html
+from ui import lang_switch
 
-lang = st.session_state.get("current_lang", "en")
+lang = lang_switch()
 speech_lang = "en-US" if lang == "en" else "zh-CN"
 st.title(f"Luyện nghe {'🎵' if lang == 'en' else '🎵'}")
 st.caption("AI soạn bài nghe từ kho từ vựng của bạn — nghe rồi trả lời trắc nghiệm.")
